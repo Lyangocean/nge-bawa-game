@@ -222,9 +222,67 @@ function props(k) { // small things that make the yard lived in
 const JAR = new THREE.LatheGeometry([[0, 0], [.16, .01], [.30, .16], [.34, .30], [.28, .44], [.17, .5], [.17, .55], [.20, .58]].map(p => new THREE.Vector2(...p)), 20);
 const ROCK = (() => { const g = new THREE.IcosahedronGeometry(1, 2), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), f = 1 + .16 * Math.sin(x * 3.1 + y * 2) + .12 * Math.sin(z * 4.2 + x) + .08 * Math.sin(y * 6 + z * 3); p.setXYZ(i, x * f, y * f, z * f); } g.computeVertexNormals(); return g; })();
 const LEAFLET = (() => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0, .45, .12, .3, .45, .12, -.3, 1, 0, 0], 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute([0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0], 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(new Array(8).fill(0), 2)); g.setIndex([0, 1, 2, 1, 3, 2]); return g; })();
+// ---------- the countryside behind the back wall (south): rice paddies, toddy palms, a field hut, village groves ----------
+const FIELDS = [], PX0 = -150, PX1 = 150, PZ0 = 19, PZ1 = 150;
+const PATH = z => -6 + Math.sin(z * .045) * 7 + Math.sin(z * .11) * 2; // a dirt path wandering off between the fields
+const RICE = ['#93c653', '#7fb848', '#a5cf5c', '#6aa642'], RIPE = ['#e0bd4a', '#d6ad3e', '#e8cb62'];
+function layoutFields() {
+  let z = PZ0 + .4; while (z < PZ1) { const d = (7 + rnd() * 5) * (1 + (z - PZ0) / 70); let x = PX0 - rnd() * 12;
+    while (x < PX1) { const w = (11 + rnd() * 10) * (1 + (z - PZ0) / 90), r = rnd(), f = { x0: x + .4, x1: x + w - .4, z0: z + .4, z1: z + d - .4, rows: rnd() < .5 };
+      const onPath = Math.abs(PATH(z + d / 2) - (x + w / 2)) < w / 2 + 3; f.kind = z < 60 && r < .16 && !onPath && Math.abs(x + w / 2) < 70 ? 'water' : r < .5 ? 'young' : r < .74 ? 'ripe' : r < .88 ? 'lush' : 'mud';
+      f.c = f.kind === 'ripe' ? RIPE[(rnd() * 3) | 0] : f.kind === 'mud' ? '#8e6a4a' : RICE[(rnd() * 4) | 0]; FIELDS.push(f); x += w; }
+    z += d; }
+}
+export const fieldAt = (x, z) => FIELDS.find(f => x > f.x0 && x < f.x1 && z > f.z0 && z < f.z1);
+function paddyTex() { // the fields seen from above: bunds, rows of rice, the path
+  const W = TIER === 2 ? 2048 : 1024, H = Math.round(W * (PZ1 - PZ0) / (PX1 - PX0)), sx = W / (PX1 - PX0), sz = H / (PZ1 - PZ0);
+  return canvasTex(W, H, g => {
+    g.fillStyle = '#a88a5c'; g.fillRect(0, 0, W, H);
+    for (const f of FIELDS) { const x = (f.x0 - PX0) * sx, y = (f.z0 - PZ0) * sz, w = (f.x1 - f.x0) * sx, h = (f.z1 - f.z0) * sz;
+      g.fillStyle = f.kind === 'water' ? '#7e9e86' : f.c; g.beginPath(); g.roundRect(x, y, w, h, Math.min(w, h) * .12); g.fill();
+      const gr = g.createLinearGradient(x, y, x + w, y + h); gr.addColorStop(0, 'rgba(255,255,230,.10)'); gr.addColorStop(1, 'rgba(40,60,20,.10)'); g.fillStyle = gr; g.fill();
+      g.save(); g.clip(); g.globalAlpha = f.kind === 'water' ? .5 : .22; g.strokeStyle = f.kind === 'mud' ? '#6b4c36' : f.kind === 'ripe' ? '#a07f2a' : '#3d6b2a'; g.lineWidth = Math.max(1, .18 * sx);
+      const step = (f.kind === 'water' ? 1.1 : .75) * sx; if (f.rows) for (let q = x; q < x + w; q += step) { g.beginPath(); g.moveTo(q, y); g.lineTo(q, y + h); g.stroke(); } else for (let q = y; q < y + h; q += step) { g.beginPath(); g.moveTo(x, q); g.lineTo(x + w, q); g.stroke(); }
+      g.restore(); g.globalAlpha = 1; }
+    for (const [c, wd] of [['#93774d', 4.4], ['#c9a877', 3.2]]) { g.strokeStyle = c; g.lineWidth = wd * sx; g.lineCap = 'round'; g.beginPath(); for (let z = PZ0; z <= PZ1; z += 1) { const X = (PATH(z) - PX0) * sx, Y = (z - PZ0) * sz; z === PZ0 ? g.moveTo(X, Y) : g.lineTo(X, Y); } g.stroke(); }
+  }, { anisotropy: 8 });
+}
+function hut(k, x, z, ry) { // a field shelter: bamboo poles, a slatted floor, a thatched roof
+  k.push([x, 0, z], [0, ry, 0]); for (const a of [-1, 1]) for (const b of [-1, 1]) k.add(cyl(1, 1, 6), '#b39a62', { p: [a * 1.3, 1.25, b * 1], s: [.08, 2.5, .08], lo: '#8c7448', m: 'wood', grain: 'yxz' });
+  k.add(rbox(3, .12, 2.4, .02), C.wood, { p: [0, .75, 0], lo: C.woodLo }); for (const s of [-1, 1]) k.add(rbox(3.7, .16, 1.75, .04), '#b59a5e', { p: [0, 2.6, s * .64], r: [s * .62, 0, 0], m: 'hair', lo: '#8e7646' }); k.add(rbox(3.8, .2, .28, .06), '#9c8048', { p: [0, 3.12, 0], m: 'hair' });
+  k.add(JAR, '#a85e3c', { p: [.8, .81, .3], s: .7, lo: '#7d4030', m: 'clay' }); k.pop();
+}
+function scarecrow(k, x, z, ry) {
+  k.push([x, 0, z], [0, ry, 0]); k.add(cyl(1, 1, 6), C.woodLo, { p: [0, 1.1, 0], s: [.06, 2.2, .06] }); k.add(cyl(1, 1, 6), C.woodLo, { p: [0, 1.55, 0], r: [0, 0, Math.PI / 2], s: [.05, 1.6, .05] });
+  k.add(rbox(.66, .62, .3, .12), '#f3efe4', { p: [0, 1.42, 0], m: 'cloth' }); k.add(cyl(.85, 1.1, 10), '#2f6b46', { p: [0, .86, 0], s: [.3, .66, .22], m: 'cloth' }); k.add(ball(10, 8), '#e9d6a6', { p: [0, 1.98, 0], s: .21, m: 'cloth' });
+  k.add(cone(16), '#d8b46a', { p: [0, 2.22, 0], s: [.56, .26, .56], lo: '#b08a46', m: 'woven' }); for (const s of [-1, 1]) k.add(rbox(.3, .08, .02, .01), [C.red, C.yellow][(s + 1) / 2], { p: [s * .8, 1.5, .03], r: [0, 0, s * .4], m: 'cloth' }); k.pop();
+}
+function grove(k, x, z, n, s0 = 2.4) { for (let i = 0; i < n; i++) { const a = i * 2.4, r = Math.sqrt(i) * 3.2, s = s0 * (.75 + rnd() * .5); L.crown(x + Math.cos(a) * r, s * .6, z + Math.sin(a) * r, s * 1.4, s, s * 1.4, 26, 1.0, '#2b5a34', i % 3 ? '#7ba648' : '#9ab752'); } }
+function country(k) {
+  layoutFields();
+  for (const f of FIELDS) if (f.z0 < 58 && f.x1 > -75 && f.x0 < 75) { // low earth bunds near the wall, so the fields have depth
+    k.add(rbox(f.x1 - f.x0 + .8, .18, .55, .07), '#ab8d60', { p: [(f.x0 + f.x1) / 2, .02, f.z0 - .4], lo: '#8c7048', m: 'dirt' });
+    k.add(rbox(.55, .18, f.z1 - f.z0 + .8, .07), '#ab8d60', { p: [f.x0 - .4, .02, (f.z0 + f.z1) / 2], lo: '#8c7048', m: 'dirt' }); }
+  // toddy palms along the bunds, some in pairs
+  const n = [6, 9, 15][TIER]; for (let i = 0, tries = 0; i < n && tries < 400; tries++) { const f = FIELDS[(rnd() * FIELDS.length) | 0], x = rnd() < .5 ? f.x0 - .4 : f.x1 + .4, z = f.z0 + rnd() * (f.z1 - f.z0);
+    if (z < 23 || z > 112 || Math.abs(x) > 115 || Math.abs(x - PATH(z)) < 5) continue; palm(k, x, z, 9 + rnd() * 4.5); i++; if (rnd() < .35 && i < n) { palm(k, x + 2.4, z + 1.6, 8 + rnd() * 3); i++; } }
+  hut(k, PATH(34) - 9, 34.5, .15); scarecrow(k, PATH(27) + 7, 27, -.3); scarecrow(k, -34, 41, .5);
+  grove(k, 44, 62, 9); grove(k, -50, 70, 8); grove(k, 98, 84, 10); grove(k, -104, 56, 10); grove(k, 12, 92, 7, 2.1); grove(k, -20, 47, 4, 2);
+  house(k, 40, 57.5, .35, '#b98f55', '#a85a42', 5); house(k, -52, 65, -.3, '#a98050', '#b59a5e', 5); house(k, 99, 79, .1, '#b98f55', '#8e8c96', 5);
+  for (let i = 0; i < 32; i++) { const x = -150 + i * 9.6 + rnd() * 4, s = 2 + rnd() * 1.6; L.crown(x, s * .55, 93 + rnd() * 9, s * 1.6, s, s * 1.2, 24, 1.0, '#2b5a34', i % 3 ? '#7ba648' : '#93b552'); } // a far tree line before the hills
+}
+
 function farKit() {
   const k = new Kit(); // hills and a small golden pagoda far away
   for (const [x, z, r, h, c] of [[-55, -84, 40, 15, '#6f9f86'], [-10, -104, 50, 22, '#86ad98'], [38, -90, 40, 18, '#719f8c'], [82, -66, 34, 13, '#7aa78c'], [-92, -42, 32, 13, '#76a288'], [98, -10, 28, 10, '#76a288'], [-98, 20, 28, 10, '#6f9f86']]) { const g = new THREE.SphereGeometry(1, 40, 20), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const a = p.getX(i), b = p.getY(i), e = p.getZ(i), f = 1 + .10 * Math.sin(a * 5 + x) + .07 * Math.sin(e * 9 + z) + .05 * Math.sin(a * 14 + e * 11); p.setXYZ(i, a, b * f, e); } g.computeVertexNormals(); k.add(g, c, { p: [x, -1, z], s: [r, h, r * .6], lo: '#6f9a6c', m: 'plain' }); }
+  // south: hills dotted with white stupas, one golden pagoda on top
+  const SOUTH = [[-78, 116, 42, 12, '#76a288'], [-6, 126, 52, 16, '#86ad98'], [62, 114, 40, 13, '#6f9f86'], [124, 98, 34, 10, '#7aa78c'], [-132, 102, 34, 9, '#719f8c']];
+  for (const [x, z, r, h, c] of SOUTH) { const g = new THREE.SphereGeometry(1, 40, 20), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const a = p.getX(i), b = p.getY(i), e = p.getZ(i), f = 1 + .10 * Math.sin(a * 5 + x) + .07 * Math.sin(e * 9 + z) + .05 * Math.sin(a * 14 + e * 11); p.setXYZ(i, a, b * f, e); } g.computeVertexNormals(); k.add(g, c, { p: [x, -1, z], s: [r, h, r * .6], lo: '#6f9a6c', m: 'plain' }); }
+  const STUPA = new THREE.LatheGeometry([[1.5, 0], [1.5, .5], [1.2, .6], [1.2, 1.1], [1, 1.2], [.95, 2], [.6, 2.8], [.35, 3.4], [.38, 3.6], [.2, 3.9], [.12, 4.6], [.18, 4.7], [0, 5.2]].map(p => new THREE.Vector2(...p)), 14);
+  const onHill = ([x, z, r, h], u, v) => { const px = x + u * r, pz = z + v * r * .6, q = 1 - u * u - v * v; return [px, -1 + h * Math.sqrt(Math.max(0, q)) * .92 - .6, pz]; };
+  for (let i = 0; i < [8, 12, 18][TIER]; i++) { const hill = SOUTH[i % 4], a = rnd() * 6.28, d = Math.sqrt(rnd()) * .62, [x, y, z] = onHill(hill, Math.cos(a) * d, -Math.abs(Math.sin(a)) * d), s = 1.1 + rnd() * .9, gold = i % 5 === 2;
+    k.add(STUPA, gold ? '#f6c244' : '#f5efe4', { p: [x, y, z], s, lo: gold ? '#d98f22' : '#cfc4b4', m: gold ? 'metal' : 'plaster' }); k.add(cone(8), C.gold, { p: [x, y + 4.9 * s, z], s: [.16 * s, .9 * s, .16 * s], lo: C.goldLo }); }
+  { const [x, y, z] = onHill(SOUTH[1], 0, -.05); k.add(STUPA, '#f6c244', { p: [x, y - .5, z], s: 3.4, lo: '#d98f22', m: 'metal' }); k.add(cone(10), C.gold, { p: [x, y + 16.6, z], s: [.5, 3, .5], lo: C.goldLo }); for (const s of [-1, 1]) k.add(STUPA, '#f5efe4', { p: [x + s * 9, y - 3.2, z + 2], s: 1.6, lo: '#cfc4b4', m: 'plaster' }); }
   k.push([33, 15.4, -90], [0, 0, 0], 1.7); const g = C.gold; k.add(rbox(9, 1, 6, .2), C.white, { p: [0, .2, 0] });
   k.add(new THREE.LatheGeometry([[3.4, .7], [3.2, 1.3], [2.7, 1.5], [2.5, 2.1], [2.1, 2.4], [1.9, 3.4], [1.2, 4.3], [.75, 5.2], [.8, 5.5], [.45, 5.9], [.5, 6.2], [.28, 6.8], [.2, 8], [.34, 8.2], [.05, 8.7], [0, 9.6]].map(p => new THREE.Vector2(...p)), 24), '#f6c244', { lo: '#d98f22', m: 'metal' }); for (const s of [-1, 1]) k.add(cone(10), g, { p: [s * 3.9, 1.9, 1.4], s: [.75, 2.6, .75], lo: C.goldLo }); k.pop(); return k;
 }
@@ -237,6 +295,13 @@ function gutter(k) {
 const PETAL = (() => { const p = [0, 0, .02], c = [], ix = [], n = []; for (let i = 0; i < 10; i++) { const a = i * .6283, r = i % 2 ? .45 : 1; p.push(Math.cos(a) * r, Math.sin(a) * r, i % 2 ? .05 : .18); ix.push(0, i + 1, (i + 1) % 10 + 1); } for (let i = 0; i < 11; i++) n.push(0, 0, 1); const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(n, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(new Array(22).fill(0), 2)); g.setIndex(ix); return g; })();
 function blossoms() { // five-petal flowers sitting on the outside of the bushes
   const k = new Kit(), v = new THREE.Vector3(); for (const [x, y, z, rx, ry, rz, col, n] of FL) for (let i = 0; i < (TIER === 2 ? n : Math.ceil(n * .6)); i++) { const a = rnd() * 6.283, h = .15 + rnd() * .8, r = Math.sqrt(1 - h * h); v.set(Math.cos(a) * r, h, Math.sin(a) * r); const px = x + v.x * rx * 1.1, py = y + v.y * ry * 1.12, pz = z + v.z * rz * 1.1, sc = .085 + rnd() * .045; k.push([px, py, pz], [0, Math.atan2(v.x, v.z), 0]).push([0, 0, 0], [-Math.asin(h) * .6, 0, 0]); k.add(PETAL, col, { s: sc, r: [0, 0, rnd() * 3], m: 'plain' }); k.add(ball(5, 4), '#ffd76a', { p: [0, 0, sc * .12], s: sc * .28, m: 'plain' }); k.pop().pop(); } return k;
+}
+
+function balloon(c1, c2) { // striped envelope, wicker basket, ropes
+  const k = new Kit(), P = [[.1, 0], [.75, .35], [2.3, 2.1], [3.3, 4.2], [3.6, 6], [3.35, 7.6], [2.5, 8.8], [1.3, 9.5], [0, 9.7]].map(p => new THREE.Vector2(...p));
+  for (let i = 0; i < 12; i++) k.add(new THREE.LatheGeometry(P, 3, i * Math.PI / 6, Math.PI / 6), i % 2 ? c1 : c2, { m: 'cloth' });
+  k.add(rbox(1.1, .8, 1.1, .12), '#a07a4a', { p: [0, -2.2, 0], lo: '#6e5034', m: 'woven' }); for (const a of [-1, 1]) for (const b of [-1, 1]) k.add(cyl(1, 1, 4), '#5a4a40', { p: [a * .5, -.8, b * .5], s: [.03, 2.4, .03], m: 'plain' });
+  k.add(cyl(1, 1, 10), '#4a3a34', { p: [0, .1, 0], s: [.8, .2, .8], m: 'plain' }); return k.mesh(toon, false);
 }
 
 // trees, houses and stalls for places outside the yard (the street in the running game)
@@ -275,14 +340,14 @@ export class World {
   }
   constructor(scene, renderer) {
     this.scene = scene; this.r = renderer; this.t = 0; this.fade = 1; this.wet = 0; this.day = 0; this.dayT = 0; this.trunk = 1; L = new Leaves(); FL = []; this.wetK = { value: 0 };
-    const mask = groundMask(); setCheap(true); const parts = [school, banyan, edges, outside, gutter, props].map(f => { const q = new Kit(); f(q); return q; }), k = new Kit(); bellFrame(k);
+    const mask = groundMask(); setCheap(true); const parts = [school, banyan, edges, outside, gutter, props, country].map(f => { const q = new Kit(); f(q); return q; }), k = new Kit(); bellFrame(k);
     stall(k, 15.8, -10.9, C.teal, C.white, 1); stall(k, 20.6, -10.9, C.red, C.white, 0); stall(k, 25.4, -10.9, C.yellow, C.white, 2);
     parasol(k, 12.5, -10.6, C.red, C.orange); parasol(k, 28.0, -4.6, C.pink, C.yellow, 2.9, 1.5); bench(k, 27.0, -3.0, -.5); bench(k, -3.2, -8.8, 0); bicycle(k, 11.6, -13.0, .25); bicycle(k, -24.6, -12.4, -.3);
     for (const [x, z] of [[12.4, -5.2]]) { k.add(cyl(.8, 1, 8), C.woodHi, { p: [x, 2.6, z], s: [.11, 5.2, .11], lo: C.wood, grain: 'yxz' }); k.add(ball(8, 6), C.red, { p: [x, 5.3, z], s: .18 }); solidC(x, z, .2); }
     this.ladderBoard(k, scene);
     const flags = new Kit(); flags.m = 'cloth'; const hang = (a, b, n) => { for (let i = 0; i < n; i++) { const t = (i + .5) / n, y = lerp(a[1], b[1], t) - Math.sin(t * Math.PI) * 1.1, x = lerp(a[0], b[0], t), z = lerp(a[2], b[2], t), ry = -Math.atan2(b[2] - a[2], b[0] - a[0]); const tri = new THREE.BufferGeometry(); tri.setAttribute('position', new THREE.Float32BufferAttribute([-.24, 0, 0, 0, -.52, 0, .24, 0, 0, .24, 0, -.01, 0, -.52, -.01, -.24, 0, -.01], 3)); tri.computeVertexNormals(); tri.setAttribute('uv', new THREE.Float32BufferAttribute(new Array(12).fill(0), 2)); flags.add(tri, [C.red, C.yellow, C.teal, C.pink, C.blue, C.orange][i % 6], { p: [x, y, z], r: [0, ry, 0] }); } const P = []; for (let i = 0; i <= 8; i++) { const t = i / 8; P.push([lerp(a[0], b[0], t), lerp(a[1], b[1], t) - Math.sin(t * Math.PI) * 1.1, lerp(a[2], b[2], t)]); } flags.add(tube(P, .018, 14, 3), '#e8dcc4'); };
     hang([-3.4, 6.9, -15.2], [12.4, 5.2, -5.2], 30); hang([-12.6, 6.9, -15.2], [-22.5, 6.9, -15.2], 15); hang([-3.4, 6.9, -15.2], [6.5, 6.9, -15.2], 15); hang([12.4, 5.2, -5.2], [20.6, 3.4, -9.6], 12);
-    setCheap(false); this.trunkMat = toonMat({}, 0, false, { fade: true }); this.static = [...parts, k].map((q, i) => { const m = q.mesh(i === 1 ? this.trunkMat : toon); scene.add(m); return m; }); this.flags = flags.mesh(toonMat({ side: THREE.DoubleSide }, .05), false); scene.add(this.flags);
+    setCheap(false); this.trunkMat = toonMat({}, 0, false, { fade: true }); this.static = [...parts, k].map((q, i) => { const m = q.mesh(i === 1 ? this.trunkMat : toon, i !== 6); scene.add(m); return m; }); // 6: the countryside, too far for shadows this.flags = flags.mesh(toonMat({ side: THREE.DoubleSide }, .05), false); scene.add(this.flags);
     scene.add(L.mesh(), blossoms().mesh(toonMat({ side: THREE.DoubleSide }), false)); this.canopy = canopy().mesh({ fade: true }); scene.add(this.canopy);
     const far = this.far = farKit().mesh(toonMat(), false); far.receiveShadow = false; scene.add(far);
     // ground: the yard, and plain grass to the horizon
@@ -298,6 +363,12 @@ export class World {
     // water
     const W = waterMat(0); this.rip = W.userData.rip.value; this.ripI = 0; const pl = (x, y, z, w, d) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2), W); m.position.set(x, y, z); m.receiveShadow = true; scene.add(m); return m; }; const pd = SPOT.puddle; this.puddle = pl(pd[0], .02, pd[1], 9.4, 6.2); pl(SPOT.pond[0], .1, SPOT.gutterZ, 5.2, 4.6);
     this.gw = new THREE.Mesh(new THREE.PlaneGeometry(50.6, 2.3).rotateX(-Math.PI / 2), waterMat(1)); this.gw.position.set(-.4, -.1, SPOT.gutterZ); this.gw.receiveShadow = true; scene.add(this.gw);
+    // the rice fields behind the back wall, a few flooded ones that hold the sky, rice in the near fields
+    const P = new THREE.Mesh(new THREE.PlaneGeometry(PX1 - PX0, PZ1 - PZ0).rotateX(-Math.PI / 2), paint({ map: paddyTex(), roughness: 1, envMapIntensity: .3 })); P.position.set((PX0 + PX1) / 2, .015, (PZ0 + PZ1) / 2); P.receiveShadow = true; scene.add(P); this.paddy = P;
+    const PW = waterMat(0, '#5c9aa4'); FIELDS.filter(f => f.kind === 'water').slice(0, 6).forEach(f => { const m = new THREE.Mesh(new THREE.PlaneGeometry(f.x1 - f.x0 + .6, f.z1 - f.z0 + .6).rotateX(-Math.PI / 2), PW); m.position.set((f.x0 + f.x1) / 2, .06, (f.z0 + f.z1) / 2); scene.add(m); });
+    if (TIER) scatter(scene, grassGeo(TIER === 2 ? 9 : 6, .4, .1), plantMat(), [0, 1500, 5200][TIER], [-55, 55, 19.6, 36], (x, z) => { const f = fieldAt(x, z); return f && f.kind !== 'water' && f.kind !== 'mud' && Math.abs(x - PATH(z)) > 2.4 ? .8 : 0; }, (c, x, z) => c.set(fieldAt(x, z)?.c || '#93c653').multiplyScalar(1.15), 6);
+    // hot-air balloons drifting slowly over the fields and the pagodas
+    this.balloons = [[-38, 26, 86, C.red, C.yellow], [22, 34, 104, C.teal, '#fffaec'], [66, 21, 76, C.orange, C.pink], [72, 31, -64, '#6546b8', C.yellow]].map(([x, y, z, a, b], i) => { const m = balloon(a, b); m.position.set(x, y, z); scene.add(m); return { m, x, y, z, ph: i * 1.7 }; });
     // grass, flowers
     this.earthTest = (x, z) => grassAt(x, z) < .5; const built = (x, z) => (x > -24.5 && x < 8.5 && z < -13.2) || Math.abs(z - SPOT.gutterZ) < 1.5 || Math.hypot(x - SPOT.pond[0], z - SPOT.pond[1]) < 2.7 || Math.abs(z - 17.2) < .3, pm = plantMat(), g1 = new THREE.Color('#8fae4e'), g2 = new THREE.Color('#ffffff');
     const area = [-28, 30, -18, 19], tint = (c, x, z) => c.copy(g1).lerp(g2, clamp(.5 + .35 * Math.sin(x * .7 + z * .3) + .3 * Math.sin(z * .9 - x * .2) + (rnd() - .5) * .5));
@@ -337,5 +408,6 @@ export class World {
     const [tx, tz] = SPOT.tree, d = Math.hypot(heroPos.x - tx, heroPos.z - tz), cd = Math.hypot(cam.position.x - tx, cam.position.z - tz), hide = (d < 8.2 && heroPos.z < tz + 1.5) || (cd < 8.6 && cam.position.y > 3.6);
     const back = heroPos.z < tz && Math.abs(heroPos.x - tx) < 4.6 && cam.position.z > tz; this.trunk = damp(this.trunk, back ? .25 : 1, 8, dt); this.trunkMat.userData.fade.value = this.trunk;
     this.fade = damp(this.fade, hide ? .12 : 1, 7, dt); this.canopy.userData.fade.value = this.fade;
+    for (const b of this.balloons) { const t = this.t * .05 + b.ph; b.m.position.set(b.x + Math.sin(t) * 7, b.y + Math.sin(this.t * .33 + b.ph) * 1.1, b.z + Math.cos(t * .7) * 3); b.m.rotation.y = this.t * .025 + b.ph; }
   }
 }
