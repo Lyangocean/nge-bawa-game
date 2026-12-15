@@ -36,6 +36,11 @@ Your photos are kept in the sticker book under **My photos**, where you can save
 
 **Slow computer?** Open https://lyangocean.github.io/nge-bawa-game/?q=0 for the lightest graphics. The game also lowers its graphics by itself when it runs slowly.
 
+## Team
+
+- [Lyangocean](https://github.com/Lyangocean)
+- Thant Zin ([@Drasky1](https://github.com/Drasky1))
+
 ## Credits
 
 - Three.js (MIT): `vendor/three-LICENSE.txt`
