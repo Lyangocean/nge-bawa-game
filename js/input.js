@@ -6,6 +6,7 @@ export const input = {
 };
 const keys = new Set(), MOVE = { ArrowUp: [0, -1], KeyW: [0, -1], ArrowDown: [0, 1], KeyS: [0, 1], ArrowLeft: [-1, 0], KeyA: [-1, 0], ArrowRight: [1, 0], KeyD: [1, 0] };
 let stick = null, stickV = [0, 0], src = new Set(), pinchD = 0;
+let lastTap = { t: 0, p: [0, 0] };
 const turnKeys = new Set(), lookPts = new Map(), spread = () => { const [a, b] = [...lookPts.values()]; return Math.hypot(a[0] - b[0], a[1] - b[1]); };
 const press = who => { if (!src.size) input.down = true; src.add(who); input.held = true; };
 const release = who => { if (src.delete(who) && !src.size) { input.held = false; input.up = true; } };
@@ -21,6 +22,7 @@ export function initInput(canvas, ui, onFirst) {
     if (MOVE[e.code]) { keys.add(e.code); e.preventDefault(); }
     if (e.code === 'KeyQ' || e.code === 'KeyE') turnKeys.add(e.code);
     if (e.code === 'KeyC' && !e.repeat) ui.onCamera?.();
+    if (e.code === 'KeyR' && !e.repeat) ui.onRecentre?.();
     if ((e.code === 'Space' || e.code === 'Enter') && !e.repeat) press('key');
     if (e.code === 'Space') e.preventDefault();
     if (e.code === 'KeyM' && !e.repeat) ui.onMute();
@@ -35,7 +37,7 @@ export function initInput(canvas, ui, onFirst) {
     onFirst(); if (e.pointerType === 'touch') setTouch(); canvas.setPointerCapture(e.pointerId); const p = [e.clientX, e.clientY];
     if (input.dragMode) { input.drag = { id: e.pointerId, s: p, p }; return; }
     if (input.tapAnywhere) { press('tap' + e.pointerId); return; }
-    if (input.look && lookPts.size < 2 && (e.pointerType !== 'touch' || input.look === 2 || p[0] > innerWidth * .45)) { lookPts.set(e.pointerId, p); pinchD = lookPts.size === 2 ? spread() : 0; input.looking = true; return; }
+    if (input.look && lookPts.size < 2 && (e.pointerType !== 'touch' || input.look === 2 || p[0] > innerWidth * .45)) { const now = performance.now(); if (input.look === 1 && lookPts.size === 0 && now - lastTap.t < 320 && Math.hypot(p[0] - lastTap.p[0], p[1] - lastTap.p[1]) < 40) { lastTap.t = 0; ui.onRecentre?.(); } else lastTap = { t: now, p }; lookPts.set(e.pointerId, p); pinchD = lookPts.size === 2 ? spread() : 0; input.looking = true; return; }
     if (!stick && e.pointerType === 'touch') { stick = { id: e.pointerId, o: p }; base.style.left = p[0] + 'px'; base.style.top = p[1] + 'px'; base.classList.add('on'); }
   });
   canvas.addEventListener('pointermove', e => {

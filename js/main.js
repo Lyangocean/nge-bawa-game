@@ -2,7 +2,7 @@ import * as THREE from '../vendor/three.module.js';
 import { C } from './palette.js';
 import { Kit, ball, rbox, ring, cone, tube, ico, cyl, toon, toonMat, canvasTex, damp, clamp, lerp, rnd, paint } from './geo.js';
 import { Kid, CAST, AUNTIE, blobShadow } from './character.js';
-import { World, SPOT, collide } from './world.js';
+import { World, SPOT, BOUNDS, collide } from './world.js';
 import { FX } from './fx.js';
 import { TIER } from './look.js';
 import { Post } from './post.js';
@@ -38,9 +38,9 @@ const world = new World(scene, renderer), fx = new FX(scene), ui = new UI(icons,
 
 // ---------- camera: eased orbit around a look point, framed to fit any screen shape ----------
 const cam = { l: new THREE.Vector3(4, 1, -4), yaw: 0, pitch: 22, dist: 12, shake: 0, g: null, k: 3.5,
-  shot(l, yaw, pitch, w, h, k = 3.5) { this.g = { l, yaw, pitch, w, h }; this.k = k; },
+  shot(l, yaw, pitch, w, h, k = 3.5) { this.g = { l, yaw, pitch, w, h }; this.k = k; this.block = null; },
   kick(a) { this.shake = Math.max(this.shake, a); },
-  update(dt, snap) { const g = this.g; if (!g) return; const t = Math.tan(camera.fov * Math.PI / 360), d = Math.max(g.h / 2 / t, g.w / 2 / (t * camera.aspect)), k = snap ? 999 : this.k; this.l.x = damp(this.l.x, g.l[0], k * 1.5, dt); this.l.y = damp(this.l.y, g.l[1], k, dt); this.l.z = damp(this.l.z, g.l[2], k * 1.5, dt); this.yaw = damp(this.yaw, g.yaw, k, dt); this.pitch = damp(this.pitch, g.pitch, k, dt); this.dist = damp(this.dist, d, k, dt); const a = this.yaw * Math.PI / 180, b = this.pitch * Math.PI / 180; camera.position.set(this.l.x + Math.sin(a) * Math.cos(b) * this.dist, this.l.y + Math.sin(b) * this.dist, this.l.z + Math.cos(a) * Math.cos(b) * this.dist); if (this.shake > .001) { camera.position.x += (Math.random() - .5) * this.shake; camera.position.y += (Math.random() - .5) * this.shake; this.shake *= Math.exp(-9 * dt); } camera.lookAt(this.l); } };
+  update(dt, snap) { const g = this.g; if (!g) return; const t = Math.tan(camera.fov * Math.PI / 360), d = Math.max(g.h / 2 / t, g.w / 2 / (t * camera.aspect)), k = snap ? 999 : this.k; this.l.x = damp(this.l.x, g.l[0], k * 1.5, dt); this.l.y = damp(this.l.y, g.l[1], k, dt); this.l.z = damp(this.l.z, g.l[2], k * 1.5, dt); this.yaw = damp(this.yaw, g.yaw, k, dt); const dd = this.block ? this.block(this.l, this.yaw, this.pitch, d) : d; this.boost = damp(this.boost || 0, this.block ? (1 - dd / d) * 36 : 0, 3, dt); this.pitch = damp(this.pitch, g.pitch + this.boost, k, dt); this.dist = damp(this.dist, dd, dd < this.dist - .05 && this.block ? Math.max(k, 9) : k, dt); const a = this.yaw * Math.PI / 180, b = this.pitch * Math.PI / 180; camera.position.set(this.l.x + Math.sin(a) * Math.cos(b) * this.dist, this.l.y + Math.sin(b) * this.dist, this.l.z + Math.cos(a) * Math.cos(b) * this.dist); if (this.shake > .001) { camera.position.x += (Math.random() - .5) * this.shake; camera.position.y += (Math.random() - .5) * this.shake; this.shake *= Math.exp(-9 * dt); } camera.lookAt(this.l); } };
 function resize() { const w = innerWidth, h = innerHeight; const r = Math.min(Q.ratio, Math.sqrt((phone ? 1.9e6 : 4.2e6) / (w * h))); renderer.setPixelRatio(r); renderer.setSize(w, h, false); post?.size(w * r, h * r); camera.aspect = w / h; camera.fov = w < h ? 44 : 36; camera.updateProjectionMatrix(); }
 addEventListener('resize', resize); resize();
 
@@ -209,7 +209,7 @@ let stickOn = null, stepT = 0, puddleT = 0, splashes = 0, idleT = 0;
 const inPuddle = p => { const [x, z] = SPOT.puddle; return ((p.x - x) / 3.6) ** 2 + ((p.z - z) / 2.4) ** 2 < 1 || ((p.x - x + 2.2) / 1.6) ** 2 + ((p.z - z - .9) / 1.1) ** 2 < 1 || ((p.x - x - 2.5) / 1.3) ** 2 + ((p.z - z + .7)) ** 2 < 1; };
 hero.onLand = () => { const p = hero.pos; if (inPuddle(p)) { snd.splash(1.1); fx.splash(p.x, .1, p.z, 34, 1.35); hero.feel('joy', 1.4); cam.kick(.12); splashes++; M3.track('splash'); if (splashes > 1) give('frog'); else snd.giggle(); } else { snd.land(); fx.dust(p.x, p.z, 6); } };
 function walk(dt) {
-  const a = cam.yaw * Math.PI / 180, ix = input.x, iy = input.y, m = Math.hypot(ix, iy), dx = ix * Math.cos(a) + iy * Math.sin(a), dz = -ix * Math.sin(a) + iy * Math.cos(a), p = hero.pos;
+  const a = moveYaw(input.x, input.y) * Math.PI / 180, ix = input.x, iy = input.y, m = Math.hypot(ix, iy), dx = ix * Math.cos(a) + iy * Math.sin(a), dz = -ix * Math.sin(a) + iy * Math.cos(a), p = hero.pos;
   if (busy <= 0 && !hero.goal) {
     hero.speed = damp(hero.speed, m * WALK * (ex.fast > 0 ? 1.5 : 1), m > .05 ? 11 : 14, dt); if (m > .05) { hero.yawT = Math.atan2(dx, dz); hero.dirx = dx / m; hero.dirz = dz / m; } if (hero.speed > .05 && hero.dirx != null) { p.x += hero.dirx * hero.speed * dt; p.z += hero.dirz * hero.speed * dt; }
   }
@@ -256,12 +256,10 @@ function step(dt) {
   if (mode === 'title') { const w = innerWidth < innerHeight; cam.shot([hero.pos.x - (w ? 0 : 1.25), w ? 1.15 : 1.12, hero.pos.z], -10 + Math.sin(T0 * .3) * 3, 4, w ? 3.2 : 5.4, w ? 4.4 : 2.75); hero.yawT = -.2; idleT -= dt; if (idleT < 0) { idleT = 3.4; if (Math.random() < .5) { hero.act('wave', 2); hero.feel('joy', 2); } else { hero.act(Math.random() < .5 ? 'shy' : 'nod', 1.7); hero.feel('grin', 2); } } }
   else if (mode === 'who') { const w = innerWidth < innerHeight; cam.shot([hero.pos.x - (w ? 0 : 1.15), w ? .6 : 1.0, hero.pos.z], whoYaw, 5, w ? 3.2 : 4.6, w ? 4.4 : 2.55, 4); hero.yawT = whoYaw * Math.PI / 180 + .12; }
   else if (mode === 'play') {
-    walk(dt); const p = hero.pos, pt = innerWidth < innerHeight; lookAround(dt); const yaw = -p.x * .42 + view.yaw, a = yaw * Math.PI / 180, z = view.zoom;
-    cam.shot([p.x + (hero.dirx || 0) * hero.speed * .22 - Math.sin(a) * .9, (pt ? 1.9 : 1.75) + ex.lift * 1.5, p.z + (hero.dirz || 0) * hero.speed * .12 - Math.cos(a) * .9], yaw, 15.5 + view.pitch, (pt ? 6.2 : 11) * z, ((pt ? 8.4 : 6.7) + ex.lift * 2.6) * z, input.looking ? 7 : 3.5);
-    const c = context(); ui.action(c[0], c[1], c[3]); if (input.down) { if (c[2] && hero.hop === 0) { snd.tap(); c[2](); } else if (hero.jump(4.7, hero.speed > 2 ? Math.PI * 2 : 0)) { snd.jump(); hero.feel('joy', .9); } }
+    walk(dt); lookAround(dt); const c = context(); follow(dt, !!c[2]); ui.action(c[0], c[1], c[3]); if (input.down) { if (c[2] && hero.hop === 0) { snd.tap(); c[2](); } else if (hero.jump(4.7, hero.speed > 2 ? Math.PI * 2 : 0)) { snd.jump(); hero.feel('joy', .9); } }
   } else if (mode === 'photo') pm.update(dt); else if (mode === 'game') game.update(dt); else if (game && mode === 'party') game.idle?.(dt);
   const st = mode === 'play' || mode === 'toy' || mode === 'game' && !!game.stick; if (st !== stickOn) { stickOn = st; document.body.classList.toggle('noStick', !st); }
-  ui.actHeld(input.held); hero.update(dt); folk(dt); ex.update(dt, mode === 'game' && gameId === 'run' ? 'run' : mode); marks(); caps(); cam.update(dt); nearCut(); camera.updateMatrixWorld(); world.update(dt, hero.pos, camera, cam.l); fx.update(dt, cam.l, camera); ui.update(dt); tags(); endFrame();
+  ui.actHeld(input.held); hero.update(dt); folk(dt); ex.update(dt, mode === 'game' && gameId === 'run' ? 'run' : mode); marks(); caps(); cam.update(dt); nearCut(); lensHide(); camera.updateMatrixWorld(); world.update(dt, hero.pos, camera, cam.l); fx.update(dt, cam.l, camera); ui.update(dt); tags(); endFrame();
 }
 
 // ---------- go ----------
@@ -271,9 +269,77 @@ try { setVolume(JSON.parse(localStorage.getItem(KEY + '-vol')) || {}); } catch {
 ui.isOff = isMuted; $('mute').onclick = () => { snd.tap(); ui.soundPanel(getVolume(), isMuted(), v => { setVolume(v); try { localStorage.setItem(KEY + '-vol', JSON.stringify(getVolume())); } catch { /* fine */ } }, () => ui.onMute()); };
 // ---------- looking around and the camera ----------
 // when the camera turns round, poles, flags and roofs can come right up to the lens: anything that close is simply cut away
+const lensHid = new Set();
+function lensHide() { // a friend standing right at the lens would show cut open: hide them until the camera moves on
+  const on = mode === 'play' && !OLDCAM, c = camera.position;
+  for (const k of [...kids, auntie]) { const close = on && Math.hypot(k.pos.x - c.x, k.pos.z - c.z) < camera.near + .7 && c.y < 2.6 + camera.near;
+    if (close && k.obj.visible) { k.obj.visible = false; lensHid.add(k); } else if (!close && lensHid.has(k)) { k.obj.visible = true; lensHid.delete(k); } }
+}
 function nearCut() { const n = mode === 'play' || mode === 'photo' ? clamp(cam.dist * (mode === 'photo' ? .5 : .45), .4, 6) : .4; if (Math.abs(camera.near - n) > .02) { camera.near = n; camera.updateProjectionMatrix(); } }
 const view = { yaw: 0, pitch: 0, zoom: 1 };
-function lookAround(dt) { view.yaw -= input.lx * .28 + input.turn * 100 * dt; view.pitch = clamp(view.pitch + input.ly * .16, -9, 32); view.zoom = clamp(view.zoom * input.zoom, .55, 1.45); lookTip(true, Math.abs(input.lx) + Math.abs(input.ly) + Math.abs(input.turn) * 9 + Math.abs(input.zoom - 1) * 300, dt); }
+// ---------- the follow camera ----------
+// Lazy follow: after about a second of walking one way the camera eases round behind the hero; standing still it stays put.
+// Dragging always wins, and the camera waits a few seconds after a drag before it follows again. Walking towards the camera
+// it only turns once you keep going that way. Running pulls back, standing still drifts closer, the look point leans ahead,
+// jumps never bob it, walls pull it in, and at the yard's edges or under the banyan tree it slowly frames the view.
+// ?cam=old brings back the first camera (fixed direction) to compare.
+const OLDCAM = /[?&]cam=old\b/.test(location.search), R2D = 180 / Math.PI, wrap = a => a - 360 * Math.round(a / 360);
+const F = { yaw: 0, hold: 0, moveT: 0, still: 0, toward: 0, br: 1, lx: 0, lz: 0, sc: 0, sy: 0, sl: [0, 0, 0], sp: 0, sz: 1 };
+const L = { ang: null, yaw: 0 };
+function moveYaw(ix, iy) { // the camera direction the stick is read against
+  if (OLDCAM) return cam.yaw;
+  if (Math.hypot(ix, iy) < .2 || input.looking || input.turn) { L.ang = null; return cam.yaw; }
+  const ang = Math.atan2(ix, iy); if (L.ang === null || Math.abs(Math.atan2(Math.sin(ang - L.ang), Math.cos(ang - L.ang))) > .5) { L.ang = ang; L.yaw = cam.yaw; }
+  return L.yaw;
+}
+// things the camera must not pass through (x0, x1, z0, z1, top) and round ones (x, z, r, top)
+const BLOCK = [[-23.8, 7.8, -23.2, -15.7, 9.5], [13.6, 18, -12.3, -9.4, 3.3], [18.4, 22.8, -12.3, -9.4, 3.3], [23.2, 27.6, -12.3, -9.4, 3.3], [2.8, 6.4, -11.1, -10.1, 3.2]], BLOCKC = [[SPOT.tree[0], SPOT.tree[1], 1.5, 5]];
+function camBlock(l, yaw, pitch, d) {
+  const a = yaw / R2D, b = pitch / R2D, ux = Math.sin(a) * Math.cos(b), uy = Math.sin(b), uz = Math.cos(a) * Math.cos(b), N = 18;
+  for (let i = 1; i <= N; i++) { const t = d * i / N, x = l.x + ux * t, y = l.y + uy * t, z = l.z + uz * t;
+    const hit = BLOCK.some(([x0, x1, z0, z1, h]) => y < h && x > x0 - .4 && x < x1 + .4 && z > z0 - .4 && z < z1 + .4) || BLOCKC.some(([cx, cz, r, h]) => y < h && Math.hypot(x - cx, z - cz) < r + .4);
+    if (hit) return Math.max(2, t - d / N - .3); }
+  return d;
+}
+function scenic() { // a view worth framing from where the hero stands: [camera yaw, look point x, y, z, pitch, zoom]
+  const p = hero.pos, [tx, tz] = SPOT.tree, dt = Math.hypot(p.x - tx, p.z - tz);
+  if (dt < 6.6) { const y = Math.atan2(p.x - tx, p.z - tz) * R2D, u = 1.4 / dt; return [y, p.x + (tx - p.x) * u, 2.3, p.z + (tz - p.z) * u, 2, 1.5]; } // stand back and take in the whole banyan
+  const eb = BOUNDS.z1 - p.z, el = p.x - BOUNDS.x0, er = BOUNDS.x1 - p.x, m = Math.min(eb, el, er);
+  if (m > 2.4) return null;
+  if (m === eb) return [180, p.x, 1.7, p.z + 1, 6, 1.45]; // the rice fields
+  if (m === el) return [90, p.x - 1, 1.7, p.z, 6, 1.45];
+  return [-90, p.x + 1, 1.7, p.z, 6, 1.45];
+}
+function recentre() { if (mode !== 'play') return; F.yaw = hero.yawT * R2D + 180; F.hold = 0; F.sc = 0; view.pitch = 0; view.zoom = 1; snd.tap(); }
+function follow(dt, busyHere) {
+  const p = hero.pos, pt = innerWidth < innerHeight, small = input.touch || matchMedia('(pointer: coarse)').matches;
+  if (OLDCAM) { const yaw = -p.x * .42 + view.yaw, a = yaw / R2D, z = view.zoom;
+    cam.shot([p.x + (hero.dirx || 0) * hero.speed * .22 - Math.sin(a) * .9, (pt ? 1.9 : 1.75) + ex.lift * 1.5, p.z + (hero.dirz || 0) * hero.speed * .12 - Math.cos(a) * .9], yaw, 15.5 + view.pitch, (pt ? 6.2 : 11) * z, ((pt ? 8.4 : 6.7) + ex.lift * 2.6) * z, input.looking ? 7 : 3.5); return; }
+  F.yaw = cam.yaw + wrap(F.yaw - cam.yaw); // never the long way round
+  F.hold -= dt; if (input.looking || input.turn) { F.hold = 2.6; }
+  const moving = hero.speed > .8 && busy <= 0 && !hero.goal;
+  if (moving) { F.moveT += dt; F.still = 0; } else { F.moveT = 0; F.still += dt; F.toward = 0; }
+  // lazy follow
+  if (moving && F.hold <= 0 && hero.dirx != null) {
+    const d = wrap(Math.atan2(hero.dirx, hero.dirz) * R2D + 180 - F.yaw), at = Math.abs(d) > 125; F.toward = at ? F.toward + dt : 0;
+    if (!at || F.toward > 1.4) { const ramp = clamp((F.moveT - .55) / 1.1, 0, 1), rate = 1.1 * ramp * clamp(hero.speed / WALK, 0, 1.4), step = clamp(d * (1 - Math.exp(-rate * dt)), -80 * dt, 80 * dt);
+      // never swing round into the school building or a stall roof by itself: only turn on while the new spot is as clear as the old one
+      const w = Math.max(cam.dist, 5), at0 = { x: p.x, y: 1.45, z: p.z }, room = y => camBlock(at0, y, cam.pitch, w) / w; if (step && (room(F.yaw + step) > .8 || room(F.yaw + step) >= room(F.yaw))) F.yaw += step; }
+  }
+  // a view worth stopping for
+  const sv = !moving && F.still > 1.4 && F.hold <= 0 && !busyHere && !ui.modal ? scenic() : null;
+  if (sv) { F.sy = sv[0]; F.sl = [sv[1], sv[2], sv[3]]; F.sp = sv[4]; F.sz = sv[5]; F.yaw += wrap(F.sy - F.yaw) * (1 - Math.exp(-.8 * dt)); }
+  F.sc = damp(F.sc, sv ? 1 : 0, sv ? .7 : 2.4, dt);
+  // breathing room: run pulls back, a long stand drifts in closer
+  const fast = ex.fast > 0 || hero.speed > WALK * 1.15, brT = fast ? 1.16 : F.still > 4 ? .8 : 1; F.br = damp(F.br, brT, brT < F.br ? .45 : 1.6, dt);
+  // look ahead where the hero is going (the look point never follows a jump)
+  const lead = moving ? hero.speed * .32 : 0; F.lx = damp(F.lx, (hero.dirx || 0) * lead, 2.2, dt); F.lz = damp(F.lz, (hero.dirz || 0) * lead, 2.2, dt);
+  const a = F.yaw / R2D, s = F.sc, z = view.zoom * F.br * (1 + (F.sz - 1) * s), k = small ? .8 : .68;
+  const lx = p.x + F.lx - Math.sin(a) * .6, ly = (pt ? 1.6 : 1.45) + ex.lift * 1.5, lz = p.z + F.lz - Math.cos(a) * .6;
+  cam.shot([lx + (F.sl[0] - lx) * s, ly + (F.sl[1] - ly) * s, lz + (F.sl[2] - lz) * s], F.yaw, 11 + view.pitch + (F.sp - 11) * s, (pt ? 6.2 : 11) * k * z, ((pt ? 8.4 : 6.7) * k + ex.lift * 2.6) * z, input.looking ? 7 : 3.5);
+  cam.block = camBlock;
+}
+function lookAround(dt) { F.yaw -= input.lx * .28 + input.turn * 100 * dt; view.yaw = F.yaw; view.pitch = clamp(view.pitch + input.ly * .16, -9, 32); view.zoom = clamp(view.zoom * input.zoom, .55, 1.45); lookTip(true, Math.abs(input.lx) + Math.abs(input.ly) + Math.abs(input.turn) * 9 + Math.abs(input.zoom - 1) * 300, dt); }
 let tipT = (() => { try { return localStorage.getItem(KEY + '-look') ? -1 : 0; } catch { return -1; } })(), tipSum = 0, tipOn = false;
 function lookTip(play, moved = 0, dt = 0) { // the first days only: show once how to look around, until it is used
   if (tipT < 0) return; if (!play || S.phase < 1 || ui.modal) { if (tipOn) { tipOn = false; ui.tip(null); } return; }
@@ -284,7 +350,7 @@ const pm = new PhotoMode({ cam, camera, hero, input, ui, snd, world, canvas, dra
   exit: () => { mode = 'play'; ui.hud(true); flushInput(); refresh(); },
   album: back => { mode = 'shop'; ui.tab = 2; ui.book(S.have, false, () => { mode = 'photo'; flushInput(); back(); }, null, { n: total(), t: rankOf(total()) }, album(), S.sec); } });
 const openCamera = () => { if (mode === 'photo') return pm.close(); if (mode !== 'play' || ui.modal || hero.goal) return; ui.closeSound(); ui.hud(false); ui.edge(null); ui.action(null); flushInput(); mode = 'photo'; pm.open(); };
-$('snap').onclick = openCamera; ui.onCamera = openCamera;
+$('snap').onclick = openCamera; ui.onCamera = openCamera; ui.onRecentre = recentre;
 $('book').onclick = () => { if (mode !== 'play') return; snd.tap(); mode = 'shop'; ui.hud(false); ui.edge(null); ui.book(S.have, false, () => { mode = 'play'; ui.hud(true); flushInput(); }, S.phase === 4 ? newDay : null, { n: total(), t: rankOf(total()) }, album(), S.sec); };
 initInput(canvas, ui, unlock); addEventListener('pointerdown', unlock); addEventListener('keydown', unlock);
 ex.badge(); setup(); hero.yaw = hero.yawT = -.2; for (let i = 0; i < 30; i++) step(1 / 60); cam.update(1, true);
@@ -317,4 +383,4 @@ const big = () => { if (window !== parent) try { parent.nbBig?.(); } catch { /* 
 const title = () => { mode = 'title'; ui.title(S.phase > 0, known(() => { snd.good(1); flushInput(); hero.act('wave', 1.2); hero.feel('joy', 1.5); mode = 'play'; ui.hud(true); refresh(); dailyGift(); }), known(() => { mode = 'play'; refresh(); start('run', 1); }), S.me && { img: face.hero, name: S.me.name, go: () => { unlock(); openMe(title); } }); };
 title();
 $('load').classList.add('off'); setTimeout(() => $('load').remove(), 600); requestAnimationFrame(t => { last = t; frame(t); });
-window.NB = { get S() { return S; }, get mode() { return mode; }, ex, get game() { return game; }, get duel() { return duel; }, G, quitAll() { duel = null; if (ui.modal) ui.close(); leave(); }, start, pickLevel, startMatch, openBoard, openToys, total, face, hero, kids, cam, games, renderer, Q, world, input, ui, SPOT, nyo, get fps() { return fps; }, step, scene, camera, THREE, post, draw };
+window.NB = { get S() { return S; }, get F() { return F; }, get mode() { return mode; }, ex, get game() { return game; }, get duel() { return duel; }, G, quitAll() { duel = null; if (ui.modal) ui.close(); leave(); }, start, pickLevel, startMatch, openBoard, openToys, total, face, hero, kids, cam, games, renderer, Q, world, input, ui, SPOT, nyo, get fps() { return fps; }, step, scene, camera, THREE, post, draw };

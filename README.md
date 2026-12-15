@@ -29,6 +29,7 @@ New versions arrive by themselves the next time you open the game. Your progress
 | Phone | Thumbstick (left) | Big red button |
 | Run to school | Left / right: change lane | Up or Space: jump, Down: duck |
 | Look around (360°) | Drag the mouse, or Q / E; mouse wheel zooms | Drag on the right half of the screen; pinch zooms |
+| Camera back behind you | R, or double-click | Double-tap on the right half of the screen |
 | Take photos | C or the camera button: pick a pose and the light, Space to snap | Camera button, then the big red button |
 
 Your photos are kept in the sticker book under **My photos**, where you can save them to your device. The sound button lets you set music and sound effects separately.
