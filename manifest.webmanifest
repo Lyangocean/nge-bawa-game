@@ -1,0 +1,26 @@
+{
+ "name": "Nge Bawa · ငယ်ဘဝ",
+ "short_name": "Nge Bawa",
+ "start_url": "./",
+ "scope": "./",
+ "display": "fullscreen",
+ "orientation": "landscape",
+ "background_color": "#7cc9f5",
+ "theme_color": "#7cc9f5",
+ "icons": [
+  {
+   "src": "icon-192.png",
+   "sizes": "192x192",
+   "type": "image/png",
+   "purpose": "any"
+  },
+  {
+   "src": "icon.png",
+   "sizes": "512x512",
+   "type": "image/png",
+   "purpose": "any"
+  }
+ ],
+ "id": "./",
+ "description": "A small 3D game about one happy school day in Myanmar."
+}

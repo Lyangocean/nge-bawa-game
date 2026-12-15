@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="theme-color" content="#7cc9f5">
+<title>Nge Bawa · ငယ်ဘဝ</title>
+<meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Nge Bawa">
+<link rel="icon" href="icon.png"><link rel="apple-touch-icon" href="icon.png"><link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="view" tabindex="-1"></canvas>
+<div id="tags"></div>
+<div id="bubbles"></div>
+<div id="gauge" hidden><svg viewBox="0 0 200 200"><circle class="g0" cx="100" cy="100" r="78"/><circle class="gz" cx="100" cy="100" r="78"/><circle class="gp" cx="100" cy="100" r="78"/></svg></div>
+<div id="meters"></div>
+<div id="duel" hidden><div class="me"><img alt=""><b></b></div><i>VS</i><div class="them"><b></b><img alt=""></div></div>
+<div id="rings" hidden><i></i><b></b></div>
+<div id="pull" hidden><i></i></div>
+<div id="edge" hidden><span></span><img alt=""></div>
+<div id="hud" hidden>
+  <div id="goal" class="paper"><img id="goalIcon" alt=""><div><b id="goalEn"></b><span id="goalMy" lang="my"></span><div id="pips"></div></div><em id="mis"></em></div>
+  <div id="right"><div id="stars" class="paper"><svg class="st on" viewBox="0 0 24 24"><path d="M12 2.2l3 6.5 7 .8-5.200 4.800 1.400 7L12 17.800 5.800 21.300l1.400-7L2 9.500l7-.8z"/></svg><b>0</b></div><div id="money" class="paper"><img alt=""><b>0</b></div><button id="book" class="round" aria-label="Stickers"><img alt=""></button><button id="mute" class="round" aria-label="Sound"><svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9z"/><path class="w" d="M16 8.5q2.4 3.5 0 7M18.6 6q4 6 0 12"/><path class="x" d="M16 9l5 6m0-6l-5 6"/></svg></button></div>
+</div>
+<div id="run" hidden><div id="rL"><div id="rHp"></div><div id="rMis" hidden></div></div><div id="rBox"><div class="rl"><span id="rMult">×1</span><b id="rScore">000000</b></div><div class="rl"><b id="rCoin">0</b><img id="rCi" alt=""></div><div id="rNext"></div></div></div>
+<div id="toasts"></div>
+<button id="quit" class="round" hidden aria-label="Back"><svg viewBox="0 0 24 24"><path class="q" d="M14 5l-7 7 7 7"/></svg></button>
+<div id="help" class="paper" hidden><b></b><span lang="my"></span><div id="count"></div></div>
+<div id="shout"><b></b><span lang="my"></span></div>
+<div id="stick"><div id="nub"></div></div>
+<button id="act" hidden><img alt=""><b></b><span lang="my"></span><kbd>Space</kbd></button>
+<div id="modal" hidden></div>
+<div id="load"><b>Nge Bawa</b><span lang="my">ငယ်ဘဝ</span><i></i><p id="err"></p></div>
+<script src="js/install.js"></script>
+<script>
+const err = document.getElementById('err');
+if (location.protocol === 'file:') err.textContent = 'Please open the game through a local server. See README.md.';
+else if (matchMedia('(pointer: coarse)').matches && !/[?&]in=/.test(location.search)) import('./js/shell.js'); // phones: always sideways
+else {
+  // a dropped connection can lose one file: quietly try again before giving up
+  const tries = +(sessionStorage.nbTry || 0);
+  import('./js/main.js').then(() => { sessionStorage.removeItem('nbTry'); }, e => {
+    if (tries < 6 && /fetch|import|load/i.test(e.message)) { sessionStorage.nbTry = tries + 1; setTimeout(() => location.reload(), 250 + tries * 400); }
+    else { sessionStorage.removeItem('nbTry'); err.textContent = 'Could not start: ' + e.message; console.error(e); }
+  });
+}
+</script>
+</body>
+</html>
