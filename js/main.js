@@ -10,7 +10,8 @@ import { UI } from './ui.js';
 import { T, CHAT, RANKS, PERKS, TAUNT, mm } from './text.js';
 import { bakeIcons, SID, STICKERS, dogHead, popGeo, chinloneGeo } from './stickers.js';
 import { input, initInput, pollInput, endFrame, flushInput } from './input.js';
-import { snd, unlock, setMuted, isMuted, setMusic } from './audio.js';
+import { snd, unlock, setMuted, isMuted, setMusic, setVolume, getVolume } from './audio.js';
+import { PhotoMode } from './photo.js';
 import { Marbles } from './games/marbles.js';
 import { Top } from './games/top.js';
 import { Boats } from './games/boats.js';
@@ -246,32 +247,51 @@ function frame(now) {
 let whoYaw = 0, tagName = S.me?.name || '';
 const found = () => Object.keys(S.sec).length;
 function tags() { // names above heads
-  const on = !ui.modal || mode === 'who' || mode === 'title', L = []; if (tagName && on && hero.obj.visible && (mode !== 'title' || S.me)) L.push(['hero', hero, tagName, gameId === 'run' && mode === 'game' ? 'me far' : 'me']);
+  const on = !ui.modal || mode === 'who' || mode === 'title', L = []; if (tagName && on && hero.obj.visible && (mode !== 'title' || S.me) && (mode !== 'photo' || pm.showName)) L.push(['hero', hero, tagName, gameId === 'run' && mode === 'game' ? 'me far' : 'me']);
   if (on && mode === 'play') { for (const k of kids) if (k.obj.visible && !k.hid && k.pos.distanceToSquared(hero.pos) < 30 && !ui.bub.some(b => b.kid === k)) L.push([k.o.id, k, `<span lang="my">${k.o.my}</span> ${k.o.en}`, '']); } else if (on && duel && mode === 'game') L.push([duel.id, duel.kid, `<span lang="my">${duel.kid.o.my}</span> ${duel.kid.o.en}`, '']);
   ui.tags(L);
 }
 function step(dt) {
-  T0 += dt; busy -= dt; pollInput(); for (const a of after) a.t -= dt; const due = after.filter(a => a.t <= 0); after = after.filter(a => a.t > 0); due.forEach(a => a.f());
+  T0 += dt; busy -= dt; pollInput(); input.look = mode === 'photo' ? 2 : mode === 'play' && !ui.modal ? 1 : 0; if (mode !== 'play') lookTip(false); for (const a of after) a.t -= dt; const due = after.filter(a => a.t <= 0); after = after.filter(a => a.t > 0); due.forEach(a => a.f());
   if (mode === 'title') { const w = innerWidth < innerHeight; cam.shot([hero.pos.x - (w ? 0 : 1.25), w ? 1.15 : 1.12, hero.pos.z], -10 + Math.sin(T0 * .3) * 3, 4, w ? 3.2 : 5.4, w ? 4.4 : 2.75); hero.yawT = -.2; idleT -= dt; if (idleT < 0) { idleT = 3.4; if (Math.random() < .5) { hero.act('wave', 2); hero.feel('joy', 2); } else { hero.act(Math.random() < .5 ? 'shy' : 'nod', 1.7); hero.feel('grin', 2); } } }
   else if (mode === 'who') { const w = innerWidth < innerHeight; cam.shot([hero.pos.x - (w ? 0 : 1.15), w ? .6 : 1.0, hero.pos.z], whoYaw, 5, w ? 3.2 : 4.6, w ? 4.4 : 2.55, 4); hero.yawT = whoYaw * Math.PI / 180 + .12; }
   else if (mode === 'play') {
-    walk(dt); const p = hero.pos, pt = innerWidth < innerHeight; cam.shot([p.x + (hero.dirx || 0) * hero.speed * .22, (pt ? 1.9 : 1.75) + ex.lift * 1.5, p.z - .9 + (hero.dirz || 0) * hero.speed * .12], -p.x * .42, 15.5, pt ? 6.2 : 11, (pt ? 8.4 : 6.7) + ex.lift * 2.6);
+    walk(dt); const p = hero.pos, pt = innerWidth < innerHeight; lookAround(dt); const yaw = -p.x * .42 + view.yaw, a = yaw * Math.PI / 180, z = view.zoom;
+    cam.shot([p.x + (hero.dirx || 0) * hero.speed * .22 - Math.sin(a) * .9, (pt ? 1.9 : 1.75) + ex.lift * 1.5, p.z + (hero.dirz || 0) * hero.speed * .12 - Math.cos(a) * .9], yaw, 15.5 + view.pitch, (pt ? 6.2 : 11) * z, ((pt ? 8.4 : 6.7) + ex.lift * 2.6) * z, input.looking ? 7 : 3.5);
     const c = context(); ui.action(c[0], c[1], c[3]); if (input.down) { if (c[2] && hero.hop === 0) { snd.tap(); c[2](); } else if (hero.jump(4.7, hero.speed > 2 ? Math.PI * 2 : 0)) { snd.jump(); hero.feel('joy', .9); } }
-  } else if (mode === 'game') game.update(dt); else if (game && mode === 'party') game.idle?.(dt);
+  } else if (mode === 'photo') pm.update(dt); else if (mode === 'game') game.update(dt); else if (game && mode === 'party') game.idle?.(dt);
   const st = mode === 'play' || mode === 'toy' || mode === 'game' && !!game.stick; if (st !== stickOn) { stickOn = st; document.body.classList.toggle('noStick', !st); }
-  ui.actHeld(input.held); hero.update(dt); folk(dt); ex.update(dt, mode === 'game' && gameId === 'run' ? 'run' : mode); marks(); caps(); cam.update(dt); camera.updateMatrixWorld(); world.update(dt, hero.pos, camera, cam.l); fx.update(dt, cam.l, camera); ui.update(dt); tags(); endFrame();
+  ui.actHeld(input.held); hero.update(dt); folk(dt); ex.update(dt, mode === 'game' && gameId === 'run' ? 'run' : mode); marks(); caps(); cam.update(dt); nearCut(); camera.updateMatrixWorld(); world.update(dt, hero.pos, camera, cam.l); fx.update(dt, cam.l, camera); ui.update(dt); tags(); endFrame();
 }
 
 // ---------- go ----------
 ui.onMute = () => { setMuted(!isMuted()); $('mute').classList.toggle('off', isMuted()); try { localStorage.setItem(KEY + '-mute', isMuted() ? 1 : 0); } catch { /* fine */ } };
 if (localStorage.getItem(KEY + '-mute') === '1') ui.onMute();
+try { setVolume(JSON.parse(localStorage.getItem(KEY + '-vol')) || {}); } catch { /* the default levels */ }
+ui.isOff = isMuted; $('mute').onclick = () => { snd.tap(); ui.soundPanel(getVolume(), isMuted(), v => { setVolume(v); try { localStorage.setItem(KEY + '-vol', JSON.stringify(getVolume())); } catch { /* fine */ } }, () => ui.onMute()); };
+// ---------- looking around and the camera ----------
+// when the camera turns round, poles, flags and roofs can come right up to the lens: anything that close is simply cut away
+function nearCut() { const n = mode === 'play' || mode === 'photo' ? clamp(cam.dist * (mode === 'photo' ? .5 : .45), .4, 6) : .4; if (Math.abs(camera.near - n) > .02) { camera.near = n; camera.updateProjectionMatrix(); } }
+const view = { yaw: 0, pitch: 0, zoom: 1 };
+function lookAround(dt) { view.yaw -= input.lx * .28 + input.turn * 100 * dt; view.pitch = clamp(view.pitch + input.ly * .16, -9, 32); view.zoom = clamp(view.zoom * input.zoom, .55, 1.45); lookTip(true, Math.abs(input.lx) + Math.abs(input.ly) + Math.abs(input.turn) * 9 + Math.abs(input.zoom - 1) * 300, dt); }
+let tipT = (() => { try { return localStorage.getItem(KEY + '-look') ? -1 : 0; } catch { return -1; } })(), tipSum = 0, tipOn = false;
+function lookTip(play, moved = 0, dt = 0) { // the first days only: show once how to look around, until it is used
+  if (tipT < 0) return; if (!play || S.phase < 1 || ui.modal) { if (tipOn) { tipOn = false; ui.tip(null); } return; }
+  tipT += dt; tipSum += moved; if (!tipOn && tipT > 3) { tipOn = true; ui.tip(input.touch ? T.lookTouch : T.lookMouse); }
+  if (tipSum > 160 || tipT > 16) { tipT = -1; ui.tip(null); tipOn = false; if (tipSum > 160) try { localStorage.setItem(KEY + '-look', 1); } catch { /* fine */ } }
+}
+const pm = new PhotoMode({ cam, camera, hero, input, ui, snd, world, canvas, draw, days: () => S.days + 1, name: () => tagName,
+  exit: () => { mode = 'play'; ui.hud(true); flushInput(); refresh(); },
+  album: back => { mode = 'shop'; ui.tab = 2; ui.book(S.have, false, () => { mode = 'photo'; flushInput(); back(); }, null, { n: total(), t: rankOf(total()) }, album(), S.sec); } });
+const openCamera = () => { if (mode === 'photo') return pm.close(); if (mode !== 'play' || ui.modal || hero.goal) return; ui.closeSound(); ui.hud(false); ui.edge(null); ui.action(null); flushInput(); mode = 'photo'; pm.open(); };
+$('snap').onclick = openCamera; ui.onCamera = openCamera;
 $('book').onclick = () => { if (mode !== 'play') return; snd.tap(); mode = 'shop'; ui.hud(false); ui.edge(null); ui.book(S.have, false, () => { mode = 'play'; ui.hud(true); flushInput(); }, S.phase === 4 ? newDay : null, { n: total(), t: rankOf(total()) }, album(), S.sec); };
 initInput(canvas, ui, unlock); addEventListener('pointerdown', unlock); addEventListener('keydown', unlock);
 ex.badge(); setup(); hero.yaw = hero.yawT = -.2; for (let i = 0; i < 30; i++) step(1 / 60); cam.update(1, true);
 renderer.shadowMap.needsUpdate = true; renderer.compile(scene, camera);
 // photos for the score bar, the champions' board and the name card: [[id, kid, options to try on], ...]
 function portraits(all) {
-  const N = 192, keep = [camera.position.clone(), camera.quaternion.clone(), camera.aspect, camera.fov], pr = renderer.getPixelRatio(), folks = [hero, ...kids, auntie], vis = folks.map(k => [k.obj.visible, k.pos.clone(), k.yaw, k.yawT]), was = hero.o; renderer.setPixelRatio(1); renderer.setSize(N, N, false); post?.size(N, N); camera.aspect = 1; camera.fov = 24; camera.updateProjectionMatrix(); folks.forEach(k => { k.obj.visible = k === auntie; });
+  const N = 192, keep = [camera.position.clone(), camera.quaternion.clone(), camera.aspect, camera.fov], pr = renderer.getPixelRatio(), folks = [hero, ...kids, auntie], vis = folks.map(k => [k.obj.visible, k.pos.clone(), k.yaw, k.yawT]), was = hero.o; renderer.setPixelRatio(1); renderer.setSize(N, N, false); post?.size(N, N); camera.aspect = 1; camera.fov = 24; camera.near = .4; camera.updateProjectionMatrix(); folks.forEach(k => { k.obj.visible = k === auntie; });
   all.forEach(([id, k, o]) => { if (o) k.restyle(o); const z = k.o.size || 1; k.obj.visible = true; k.pos.set(5.5, 0, -7.4); k.look = null; k.yaw = k.yawT = .25; k.feel('joy', 1); for (let n = 0; n < 20; n++) k.update(1 / 30); camera.position.set(5.2, 1.36 * z, -4.4); camera.lookAt(5.5, 1.30 * z, -7.4); camera.updateMatrixWorld(); renderer.shadowMap.needsUpdate = true; draw(); const c = document.createElement('canvas'); c.width = c.height = N; c.getContext('2d').drawImage(canvas, 0, 0, N, N); face[id] = c.toDataURL('image/jpeg', .88); k.obj.visible = false; k.feel('smile', 1); });
   if (hero.o !== was) hero.restyle(was); folks.forEach((k, i) => { k.obj.visible = vis[i][0]; k.pos.copy(vis[i][1]); k.yaw = vis[i][2]; k.yawT = vis[i][3]; }); camera.position.copy(keep[0]); camera.quaternion.copy(keep[1]); camera.aspect = keep[2]; camera.fov = keep[3]; camera.updateProjectionMatrix(); renderer.setPixelRatio(pr); resize(); renderer.shadowMap.needsUpdate = true; draw();
 }

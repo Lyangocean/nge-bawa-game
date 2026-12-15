@@ -1,9 +1,12 @@
 // Sound. Music: one song, streamed quietly. Effects: one sheet of short takes (sounds/sounds.mp3) that loads after the first tap.
 import { SHEET } from './sheet.js';
-let ac, out, sfx, wet, song, songG, muted = false, started = false, sheet = null, zero = 0, rainG, humS, noiseBuf, songLevel = .5, duckTill = 0;
+let ac, out, sfx, wet, song, songG, muted = false, vol = { music: 1, fx: .5 }, started = false, sheet = null, zero = 0, rainG, humS, noiseBuf, songLevel = .5, duckTill = 0;
 const now = () => ac.currentTime, R = (a, b) => a + Math.random() * (b - a), last = {}, at = {};
 const SONG = .30; // the song sits well under the effects, like a radio in the next room
 export const isMuted = () => muted;
+// the player's own levels, 0..1 each; effects start at half, which the players asked for (they were too loud)
+export const getVolume = () => ({ ...vol });
+export function setVolume(v) { vol = { ...vol, ...v }; if (!ac) return; sfx.gain.setTargetAtTime(vol.fx, now(), .05); songG.gain.setTargetAtTime(SONG * songLevel * vol.music, now(), .05); }
 export function setMuted(m) { muted = m; if (out) out.gain.setTargetAtTime(m ? 0 : 1, now(), .03); }
 export function unlock() {
   if (started) { if (document.hidden) return; if (ac.state !== 'running') ac.resume(); if (song && song.paused) song.play().catch(() => {}); return; }
@@ -12,7 +15,7 @@ export function unlock() {
 }
 export function build(ctx) { // also used with an OfflineAudioContext in tests
   ac = ctx; started = true; out = ac.createGain(); out.gain.value = muted ? 0 : 1; out.connect(ac.destination);
-  const c = ac.createDynamicsCompressor(); c.threshold.value = -10; c.ratio.value = 4; c.release.value = .15; sfx = ac.createGain(); sfx.gain.value = 1; sfx.connect(c).connect(out);
+  const c = ac.createDynamicsCompressor(); c.threshold.value = -10; c.ratio.value = 4; c.release.value = .15; sfx = ac.createGain(); sfx.gain.value = vol.fx; sfx.connect(c).connect(out);
   songG = ac.createGain(); songG.gain.value = 0; songG.connect(out);
   noiseBuf = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate); const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
   // a short, soft yard echo for the melodic sounds
@@ -22,10 +25,10 @@ export function useSheet(buf) { const d = buf.getChannelData(0); let i = 0; cons
 const grab = async u => { for (let i = 0; i < 3; i++) try { const r = await fetch(u); if (r.ok) return r; } catch { /* try again */ } throw new Error(u); };
 async function loadSheet() { try { useSheet(await ac.decodeAudioData(await (await grab('sounds/sounds.mp3')).arrayBuffer())); } catch { /* the game plays on without effects */ } }
 async function loadSong() { try { // streamed from memory, not unpacked: a three-minute song would fill a small phone
-  song = new Audio(URL.createObjectURL(await (await grab('sounds/schoolyard-memories.mp3')).blob())); song.loop = true; ac.createMediaElementSource(song).connect(songG); await song.play(); songG.gain.setTargetAtTime(SONG * songLevel, now(), 1.2); } catch { /* no music, still a game */ } }
+  song = new Audio(URL.createObjectURL(await (await grab('sounds/schoolyard-memories.mp3')).blob())); song.loop = true; ac.createMediaElementSource(song).connect(songG); await song.play(); songG.gain.setTargetAtTime(SONG * songLevel * vol.music, now(), 1.2); } catch { /* no music, still a game */ } }
 // the song steps back a little during a game, and for a moment when you win
-export function setMusic(level) { songLevel = level; if (ac) songG.gain.setTargetAtTime(SONG * level, Math.max(now(), duckTill), .8); }
-function duck(s = 1.6) { const t = now(); duckTill = t + s; songG.gain.cancelScheduledValues(t); songG.gain.setTargetAtTime(SONG * songLevel * .45, t, .12); songG.gain.setTargetAtTime(SONG * songLevel, t + s, .9); }
+export function setMusic(level) { songLevel = level; if (ac) songG.gain.setTargetAtTime(SONG * level * vol.music, Math.max(now(), duckTill), .8); }
+function duck(s = 1.6) { const t = now(); duckTill = t + s; songG.gain.cancelScheduledValues(t); songG.gain.setTargetAtTime(SONG * songLevel * vol.music * .45, t, .12); songG.gain.setTargetAtTime(SONG * songLevel * vol.music, t + s, .9); }
 export const songState = () => song && { t: song.currentTime, paused: song.paused, gain: songG.gain.value };
 
 // play one take of a sound: v loudness, p pitch (1 = as recorded), d cut short, e how much echo
@@ -41,7 +44,7 @@ const every = (k, gap, t) => { if (t - (at[k] ?? -9) < gap) return false; at[k] 
 const vary = (a = .06) => R(1 - a, 1 + a);
 export const snd = {
   bell: ok((t, v = 1) => hit('rail', t, .95 * v, vary(.01), 0, .5)),
-  step: ok((t, w) => w ? hit('puddle', t, .42, vary()) : (hit('step', t, .20, vary(.1)), hit('land', t, .16, vary(.1) * 1.3))),
+  step: ok((t, w) => w ? hit('puddle', t, .42, vary()) : (hit('step', t, .12, vary(.1)), hit('land', t, .08, vary(.1) * 1.3))),
   jump: ok(t => hit('jump', t, .42, vary() * 1.15)), land: ok((t, v = 1) => { if (every('land', .06, t)) { hit('land', t, .6 * v, vary()); hit('grit', t, .12 * v, vary()); } }),
   pop: ok((t, k = 0) => hit('pop', t, .5, 2 ** (k / 12))), tap: ok(t => hit('tap', t, .6, 1.25)),
   note: ok((t, i = 0) => tune('marimba', PENTA[Math.min(10, Math.max(0, i))], t, .55)),

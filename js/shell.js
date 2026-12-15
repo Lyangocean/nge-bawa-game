@@ -1,17 +1,16 @@
-// Phones always play sideways. The game runs in a frame that is as wide as the phone is long: when the
-// phone is upright the frame is turned a quarter, so taps, layout and camera inside need no special cases.
+// Phones always play sideways, from the very first frame: the game runs in a frame that is as wide as the phone is long.
+// Held upright, the frame is simply turned a quarter, so the player turns the phone without being told and nothing jumps;
+// when the phone itself turns, the frame turns back. Taps, layout and camera inside need no special cases.
 const root = document.documentElement, q = new URLSearchParams(location.search); q.set('in', 1);
-const frame = document.createElement('iframe'); frame.id = 'frame'; frame.allow = 'fullscreen; autoplay; screen-wake-lock'; frame.title = 'Nge Bawa'; frame.src = location.pathname + '?' + q;
-const turn = document.createElement('div'); turn.id = 'turn'; turn.innerHTML = '<svg viewBox="0 0 64 64"><rect x="19" y="6" width="26" height="52" rx="6"/><circle cx="32" cy="51" r="2.4"/></svg><b>Turn your phone!</b><span lang="my">ဖုန်းကို ဘေးတိုက် လှည့်လိုက်!</span>';
+const frame = document.createElement('iframe'); frame.id = 'frame'; frame.allow = 'fullscreen; autoplay; screen-wake-lock; web-share'; frame.title = 'Nge Bawa'; frame.src = location.pathname + '?' + q;
 const probe = document.createElement('i'); probe.id = 'probe';
-document.body.className = 'shell'; document.body.replaceChildren(frame, probe, turn);
-let up = null, asking = false;
+document.body.className = 'shell'; document.body.replaceChildren(frame, probe);
+let asking = false;
 function fit() {
   if (asking) return; // the phone's keyboard is open
   const w = innerWidth, h = innerHeight, tall = h > w, c = getComputedStyle(probe), [t, r, b, l] = ['Top', 'Right', 'Bottom', 'Left'].map(k => c['padding' + k]);
   frame.style.width = (tall ? h : w) + 'px'; frame.style.height = (tall ? w : h) + 'px'; frame.style.transform = tall ? `translateX(${w}px) rotate(90deg)` : '';
   const d = frame.contentDocument?.documentElement?.style; if (d) [t, r, b, l].forEach((v, i) => d.setProperty('--s' + 'trbl'[tall ? (i + 3) % 4 : i], v)); // keep clear of the notch, whichever way it points
-  if (tall !== up) { up = tall; turn.classList.toggle('go', tall); }
 }
 addEventListener('resize', fit); screen.orientation?.addEventListener('change', fit); frame.addEventListener('load', () => { fit(); frame.contentWindow.focus(); }); fit();
 // called by the Play button: full screen, held sideways, where the phone allows it (iPhones do not: there the turned frame does the job)
